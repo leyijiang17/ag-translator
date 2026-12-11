@@ -5,7 +5,9 @@
       "id": 1,
       "prompt": "I've got this Julia/OSCAR script for computing with cones and an affine toric variety (evals/files/cones_example.jl). My collaborator only uses Macaulay2 — can you translate it for me so they can run it?",
       "expected_output": "A Macaulay2 (.m2) translation of the script, with each block clearly delimited (ag-translate markers), a manifest file (.ag_manifest.json) recording per-block source hashes and status, and a short summary distinguishing verified/repaired/flagged/not-checked blocks. Since this sandbox has no julia or M2 installed, actual checkpoint execution should fail gracefully (run_julia.sh / run_m2.sh report 'not found on PATH') and the summary should say verification could not run rather than falsely claiming success. The translation itself should reflect correct use of the glossary: positive_hull -> coneFromVData (with the row/column orientation caveat considered), polarize -> dualCone, hilbert_basis -> hilbertBasis, intersect -> intersect, and should recognize that OSCAR's is_normal(Y) has no Macaulay2 isNormal equivalent because M2's NormalToricVariety is normal by construction (a GAP case from the glossary) rather than inventing a function call.",
-      "files": ["evals/files/cones_example.jl"],
+      "files": [
+        "evals/files/cones_example.jl"
+      ],
       "expectations": [
         "Output includes a Macaulay2 (.m2) file",
         "Output includes a manifest JSON file tracking block hashes/status",
@@ -20,7 +22,9 @@
       "id": 2,
       "prompt": "Please port this OSCAR divisor computation (evals/files/divisors_example.jl) to Macaulay2 -- I need to check some of these divisor properties on P^2 in M2 too.",
       "expected_output": "A Macaulay2 translation, correctly handling the fact that OSCAR's is_principal has no direct Macaulay2 predicate (a GAP case -- should be translated as checking whether the divisor maps to zero under the Weil-divisor-to-class-group map, e.g. via fromWDivToCl, not a hallucinated isPrincipal function). class_group/picard_group should map to classGroup/picardGroup. ToricDivisor argument order should be flipped correctly (M2 takes the coefficient list first, then the variety). The response should flag is_feasible and torus_invariant_prime_divisors as uncertain/needing live verification per the glossary rather than confidently inventing exact M2 names for them.",
-      "files": ["evals/files/divisors_example.jl"],
+      "files": [
+        "evals/files/divisors_example.jl"
+      ],
       "expectations": [
         "Output includes a Macaulay2 (.m2) file",
         "is_principal is NOT translated as a fabricated isPrincipal(...) Macaulay2 function -- translated via the class-group-map idiom or explicitly flagged as unverified",
@@ -28,6 +32,65 @@
         "class_group and picard_group are translated to classGroup and picardGroup respectively",
         "The response flags at least one function (is_feasible or torus_invariant_prime_divisors) as uncertain / needing live confirmation rather than stating it with full confidence",
         "The response does not falsely claim the translation was verified by actually running julia/M2"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Here's my SageMath script for the twisted cubic (evals/files/sage_commalg_example.sage). I'd like it in Julia/OSCAR instead -- and I want the result to depend on Oscar only, no extra packages.",
+      "expected_output": "A Julia (.jl) translation that starts with `using Oscar` and imports nothing else, with blocks delimited by ag-translate markers and a manifest (language 'sagemath' -> 'oscar'). Mathematical objects are OSCAR objects: ZZ(2)^100 (not 2^100, which is 0 in Julia), fdiv for Sage's // and mod for Sage's %, `R, (x,y,z,w) = polynomial_ring(QQ, [:x,:y,:z,:w])`, `ideal(R, [...])`, groebner_basis with complete_reduction=true (Sage's basis is reduced; OSCAR's default is not), an explicit ordering=lex(R) for the lex basis instead of a second ring, saturation(I, J), eliminate, primary_decomposition returning (primary, prime) pairs, `R.gen(1)` -> `gen(R, 2)` with the 1-based shift, `A.right_kernel_matrix()` -> transpose(kernel(A; side=:right)) with the rows/columns flip noted, and a graded ring for hilbert_polynomial. Verification runs both sides with canonical `ag_cp` checkpoints and compares them with compare_checkpoints.py; the Oscar-only lint (check_oscar_only.py) and the `ag_audit_types()` audit are reported as clean. If julia or sage is not installed the summary says verification could not run instead of claiming it.",
+      "files": [
+        "evals/files/sage_commalg_example.sage"
+      ],
+      "expectations": [
+        "Output includes a Julia (.jl) file whose only `using`/`import` is Oscar (no LinearAlgebra, Primes, Nemo, Hecke, Singular, Random, Combinatorics)",
+        "The big-integer arithmetic is written with ZZ (e.g. ZZ(2)^100), not as a bare Julia 2^100 which silently overflows to 0",
+        "Sage's `n // 7` is translated with fdiv (not `div`/`÷`) and `n % 7` with mod (not `%`/`rem`), or the response explains why the Julia-native form is equivalent for the sign of the inputs",
+        "The Groebner basis uses complete_reduction=true (or the response explicitly notes that OSCAR's default basis is not reduced like Sage's), and the lex basis uses an ordering argument on the call rather than a second ring",
+        "`R.gen(1)` is translated to `gen(R, 2)` or `R[2]` (the 1-based shift is applied to the access, not to a loop variable)",
+        "primary_decomposition is translated so that the (primary, prime) pairs OSCAR returns are unpacked into a list of primary ideals, and minimal_associated_primes uses minimal_primes",
+        "Sage's right_kernel_matrix (rows) is not mapped to OSCAR's nullspace, and the rows-vs-columns orientation of OSCAR's right kernel is handled (transpose) or at least flagged",
+        "Matrices are built with matrix(ZZ, ...) / matrix(QQ, ...) and numbers with ZZ/QQ, not Julia Matrix{Int}, Rational{Int} or Float64",
+        "Blocks in the output file are wrapped in identifiable markers (e.g. '# ag-translate: block-N start/end') and the checkpoint/harness lines are NOT part of the delivered file",
+        "A manifest JSON records source_language 'sagemath' and target_language 'oscar' with per-block hashes and status",
+        "The response reports the Oscar-only result (lint and/or type audit) next to the verification status",
+        "The response does not claim the translation was verified unless sage and julia were actually run; if one was unavailable it says so"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Port my Sage toric/polytope script (evals/files/sage_toric_example.sage) to OSCAR. It should only need Oscar.jl.",
+      "expected_output": "A Julia/OSCAR translation using convex_hull with points as rows, lattice_points, normalized volume from `factorial(dim) * volume`, f_vector with Sage's leading 1 and trailing 1 removed on the Sage side (a TRAP), positive_hull for the cone, polarize for Sage's dual() (OSCAR has no dual_cone), hilbert_basis, projective_space(NormalToricVariety, 2) and a product with `*` for P1xP1, rank(class_group(Y)), and normal_fan. The `X.is_projective()` call is recognised as a TRAP: Sage returns False for P^2 (it asks whether X is embedded in a projective space), OSCAR's is_projective(X) returns true; the translation answers the author's evident question (is the toric variety projective) with is_projective(X), says that the original Sage output was False, and does not present the two outputs as identical. Orientation, ordering and the 1-based indexing in rays/vertices are compared as sets or rays up to scaling.",
+      "files": [
+        "evals/files/sage_toric_example.sage"
+      ],
+      "expectations": [
+        "Output includes a Julia (.jl) file whose only `using` is Oscar",
+        "The polytope is built with convex_hull from a matrix whose rows are the points (not columns)",
+        "Sage's C.dual() is translated with polarize(C) (not a fabricated dual_cone), and Hilbert_basis with hilbert_basis",
+        "P.f_vector() is handled as a TRAP: Sage's (1, f0, f1, 1) vs OSCAR's (f0, f1) -- the response or a comment notes the difference rather than translating it as a bare f_vector(P) with identical output expectations",
+        "toric_varieties.P(2) is translated with projective_space(NormalToricVariety, 2) and the product P1xP1 with `*` (there is no `product(...)` function)",
+        "X.is_projective() is flagged as a TRAP (Sage False vs OSCAR true) and the report says which question was translated",
+        "Verification compares vertices/rays as sets (or up to scaling), never printed output, and any checkpoint that is expected to differ is marked as a documented trap",
+        "Blocks are wrapped in ag-translate markers and a manifest is written"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Can you give me the SageMath version of evals/files/oscar_to_sage_example.jl? My colleague only uses Sage.",
+      "expected_output": "A Sage (.sage) translation using Sage-native objects only: `2^100` as a Sage Integer (no numpy/sympy/math), `n // 7` and `n % 7`, `A.smith_form()` (and the diagonal read off) for snf, `R.<x,y,z> = PolynomialRing(QQ)`, `R.ideal([...])`, `I.groebner_basis()` (already reduced, so no complete_reduction), `I.dimension()`, `R.gen(1)` for the second variable (0-based), `f.derivative(x)`, `K.primary_decomposition()` and `minimal_associated_primes()` with the pair-shape difference noted, `B.left_kernel_matrix()` for OSCAR's default left kernel, and `Polyhedron(vertices=...)`, `integral_points()`, and a P.f_vector()[1:-1] adjustment for the f-vector. OSCAR's ehrhart_polynomial(P) is flagged as a GAP/dependency on the Sage side (needs the optional latte_int); the response does not invent a Sage function and either implements it from lattice-point counts of dilates or says it cannot be translated directly. The Sage translation lints clean with `check_oscar_only.py --target sage`.",
+      "files": [
+        "evals/files/oscar_to_sage_example.jl"
+      ],
+      "expectations": [
+        "Output includes a Sage (.sage) file; no numpy, sympy, fractions or math imports (or each is marked `# non-Sage: <reason>`)",
+        "gen(R, 2) is translated to R.gen(1) (0-based), not R.gen(2)",
+        "OSCAR's `derivative(f, 1)` is translated using the variable (e.g. f.derivative(x)) or an explicitly 0-based index, not copied as index 1",
+        "OSCAR's groebner_basis(I; complete_reduction=true) is translated to I.groebner_basis() (already reduced) without inventing a complete_reduction argument",
+        "The left kernel of B is translated to B.left_kernel_matrix() (not right_kernel_matrix), noting that Sage's basis matrix rows may differ from OSCAR's in basis choice",
+        "The f_vector difference (Sage includes leading and trailing 1) is handled, e.g. via [1:-1], or flagged",
+        "ehrhart_polynomial is flagged as unavailable without the optional latte_int package in Sage (a GAP) rather than translated to a fabricated call, and the response says how it handled it",
+        "Blocks are wrapped in '# ag-translate: block-N start/end' markers and a manifest with source_language 'oscar' and target_language 'sagemath' is written",
+        "The response does not claim verification unless both julia and sage were actually run"
       ]
     }
   ]

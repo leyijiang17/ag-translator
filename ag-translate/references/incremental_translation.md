@@ -12,6 +12,7 @@ Next to the output file, maintain `<output-file>.ag_manifest.json`:
   "source_language": "oscar",
   "target_file": "toric_notebook_translated.m2",
   "target_language": "macaulay2",
+  "tool_versions": {"oscar": "1.5.0", "macaulay2": "1.26.06"},
   "blocks": [
     {
       "id": "block-1",
@@ -24,6 +25,8 @@ Next to the output file, maintain `<output-file>.ag_manifest.json`:
   ]
 }
 ```
+
+`source_language` / `target_language` are one of `oscar` (Julia/Oscar.jl), `macaulay2`, `sagemath`. `tool_versions` records which versions the verification ran against (create the manifest with `python3 scripts/manifest_tools.py init <manifest> --source … --target … --source-lang … --target-lang … --versions "sagemath=10.10,oscar=1.5.0"`). On an incremental run, compare these with the installed versions: if the user upgraded OSCAR or Sage since the last run, older `verified` blocks were verified against different software — say so, and offer to re-verify them rather than silently trusting the old status (OSCAR in particular renames functions between releases).
 
 `source_hash` is a hash of the block's source text with insignificant whitespace normalized (strip trailing whitespace, collapse blank lines) — the goal is to detect *meaningful* changes, not reformatting noise. `scripts/manifest_tools.py` implements this hashing consistently; use it rather than hand-rolling a hash so re-runs agree with what was stored.
 
@@ -53,5 +56,16 @@ Julia:
 ...translated code...
 # ag-translate: block-1 end
 ```
+
+SageMath (`.sage`) uses the same `#` marker syntax as Julia:
+```
+# ag-translate: block-1 start
+...translated code...
+# ag-translate: block-1 end
+```
+
+Only the translated blocks live between markers. Verification scaffolding — the `include`/`load` of the `ag_canon` harness, the `ag_cp(...)` checkpoint lines, `ag_audit_types()` — lives in the separate cumulative verification scripts, never in the delivered file, so an incremental splice never has to untangle it. Keep the cumulative verification scripts next to the output as `<name>.verify.sage` (source blocks + `ag_cp` lines) and `<name>.verify.jl` (the delivered translation verbatim + the same `ag_cp` lines + `ag_audit_types()`) if you want a later run to reuse the checkpoints instead of re-deriving them; the manifest's `checkpoints` field should still name them.
+
+For a Julia target, an unchanged block is not re-linted either, but a changed or new block must pass `scripts/check_oscar_only.py` before its status is set to `verified`. Record the result per block in `notes` (e.g. `"oscar-only: clean"` or `"oscar-only: 1 justified # non-Oscar line"`).
 
 Keep block ids stable across re-runs (tie them to position/order in the source, e.g. `block-1`, `block-2`, ... in source order) so the manifest and the markers stay in sync even as blocks are added in the middle of a file.

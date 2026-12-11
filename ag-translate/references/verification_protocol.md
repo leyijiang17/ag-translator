@@ -19,6 +19,56 @@ Outputs from the two systems will differ in superficial ways even when mathemati
 - **Coordinate/orientation conventions**: rays-as-rows vs. rays-as-columns, 0- vs. 1-indexing. If a checkpoint could be sensitive to this, make sure the comparison would actually fail on a transposed answer — comparing only a count or a dimension can silently pass even when the concrete data is wrong.
 - **Group representations**: a class group or Picard group might come back as a module presentation, a list of invariant factors, or an abstract description depending on the call. Compare a derived, unambiguous property (rank, torsion-freeness, order) rather than raw presentations unless you've confirmed both sides use the same representation.
 
+## Sage ↔ OSCAR: canonical checkpoints (`@@CP`), not printed output
+
+For OSCAR↔Macaulay2 the checkpoints above are read off the two outputs. For Sage↔OSCAR that does not work, because the two systems print the *same* object differently (polynomial term order, container layout, set order), so a textual diff would report false mismatches — or, worse, a hand-normalization would hide a real one. Instead both sides run a small harness that prints each checkpoint in a language-neutral canonical form, and a script compares them:
+
+```
+Sage:   load(os.path.join(os.environ["AG_SCRIPTS"], "ag_canon.sage"))
+OSCAR:  include(joinpath(ENV["AG_SCRIPTS"], "ag_canon.jl"))     # after `using Oscar`
+
+ag_cp("dim_I", I.dimension())        # Sage
+ag_cp("dim_I", dim(I))               # OSCAR   — same checkpoint name on both sides
+```
+
+Each call prints `@@CP <name> = <canonical value>`. `AG_SCRIPTS` is this skill's `scripts/` directory. Compare the two runs with:
+
+```
+python3 scripts/compare_checkpoints.py sage.out julia.out [--only a,b] [--json] [--expect-diff name1,name2]
+```
+
+Exit status is 1 on a mismatch **or** on a checkpoint present in only one run (a crash before the checkpoint must never read as agreement), 0 otherwise.
+
+**Canonical forms** (no spaces in a value; the two harnesses are kept byte-compatible, and `evals/glossary_checks/` re-tests that on every run):
+
+| Kind | Form |
+|---|---|
+| integer / rational | `3`, `-1/2` (lowest terms) |
+| boolean, none | `true` / `false`, `none` |
+| tuple / vector / list | `(a,b,c)`, order kept |
+| matrix | `M[(a,b);(c,d)]`, rows |
+| polynomial | `P{coef@(e1,e2,…),…}`, terms sorted by exponent tuple, descending |
+| ideal | `I{p;q;…}`: **reduced monic Gröbner basis**, degrevlex by default (`order=` to override), elements sorted as strings. Two ideals are equal exactly when their canonical strings are. |
+| set | `ag_cp("x", v, set=True)` (Sage) / `ag_cp("x", v; set=true)` (OSCAR): `S{a;b;…}` sorted |
+| rays up to scaling | `ag_cp("x", v, ray=True)` / `; ray=true`: primitive integer vector |
+| factorization | `ag_cp("x", v, factored=True)` / `; factored=true`: `F{unit;f^e;…}`, monic factors |
+
+Choosing what to checkpoint is the same judgment call as before; the canonical form just removes the normalization work. In particular:
+
+- **Checkpoint the ideal, not a generator list.** `ag_cp("I", I)` compares the reduced Gröbner basis, i.e. the ideal itself, independent of how either system happened to present generators. Add `dim`/`degree` only as cheaper extra signals.
+- **Checkpoint explicit coordinates as a set or a canonical matrix**, so a transposed kernel or a points-as-columns mistake fails (a left kernel's basis isn't unique: compare its `rref`).
+- **Index-sensitive code gets a checkpoint on the *value* the index selects** (`ag_cp("g2", R.gen(1))` ↔ `ag_cp("g2", gen(R, 2))`) — an off-by-one then fails loudly instead of selecting a different variable.
+- **A documented trap gets a checkpoint named `trap_…` and `--expect-diff`.** These record places where the two systems are *known* to give different results (e.g. unreduced Gröbner basis, `f_vector`, toric `is_projective`). They count as OK only while they still differ; if one starts to agree after an upgrade, `compare_checkpoints.py` reports `TRAP-GONE` so the glossary row can be retired. A checkpoint on the *translated* value (after applying the glossary's recipe) should of course still agree — keep both.
+
+## The Oscar-only verdict (target = Julia/OSCAR)
+
+For any translation that produces Julia, "verified" has two independent halves, and both must hold (policy and rationale: `oscar_first_policy.md`):
+
+1. **Mathematically verified** — the checkpoints agree.
+2. **Oscar-only** — `python3 scripts/check_oscar_only.py translated.jl` exits 0 (no `using` of anything but `Oscar`, no `Rational{Int}`/`BigInt`/`Float64`/`Matrix{…}` stand-ins, no Primes/LinearAlgebra-only names), **and** the cumulative run ends with `ag_audit_types()`, whose `@@AUDIT-SUMMARY` shows no flagged top-level values. The static pass can't see a `Rational` that arrives through a helper's return value; the dynamic audit can't see an unused `using`. Run both. Lines carrying `# non-Oscar: <reason>` are reported as *justified exceptions*, which is fine, but list them in the summary so the reader sees them.
+
+`compare_checkpoints.py` also prints any `@@AUDIT` lines it finds in either run, so the audit result lands in the same report as the checkpoint verdict. For a Sage target, `check_oscar_only.py --target sage` is the mirror (Sage-native parents and elements; `# non-Sage: <reason>`).
+
 ## The repair loop
 
 When a checkpoint mismatches:
@@ -32,7 +82,7 @@ When a checkpoint mismatches:
 ## What "verified" means in the summary
 
 Be precise in the final report:
-- **Verified**: translated on the first attempt, checkpoints matched.
+- **Verified**: translated on the first attempt, checkpoints matched (and, for a Julia target, the Oscar-only lint and type audit were clean or only had justified exceptions).
 - **Repaired**: needed 1-3 attempts, but checkpoints matched in the end — still worth a one-line note on what was wrong, since it's a sign the glossary might need updating.
 - **Unverified / flagged**: didn't converge in 3 attempts. Included in the output with an inline comment, but the user should look at it before trusting it.
 - **Not checked**: a deliberate call that a block didn't need a checkpoint (e.g., it only re-displayed an already-verified object). Say so explicitly rather than letting it look identical to "verified."

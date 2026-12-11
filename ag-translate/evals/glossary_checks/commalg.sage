@@ -1,0 +1,76 @@
+# Glossary check: polynomial rings, ideals, Groebner bases, quotient rings,
+# Hilbert data, schemes.  Sage side.  Partner: commalg.jl.
+import os
+load(os.path.join(os.environ.get("AG_SCRIPTS", "../../scripts"), "ag_canon.sage"))
+
+R.<x, y, z> = PolynomialRing(QQ)      # Sage rings carry their term order (default degrevlex)
+f = x^2*y + 3*z - y^3 + x
+I = R.ideal([x^2 + y, x*y - z])
+J = R.ideal([x*y, x*z])               # = (x) ∩ (y,z): two minimal primes, no embedded component
+
+# ---- polynomials
+ag_cp("poly_f", f)
+ag_cp("poly_exps_ordered", f.exponents())
+ag_cp("poly_coeffs_ordered", f.coefficients())
+ag_cp("lead_monomial", f.lm())
+ag_cp("lead_coeff", f.lc())
+Rlex = R.change_ring(order='lex')
+ag_cp("lead_monomial_lex", Rlex(f).lm())
+ag_cp("degree_x", f.degree(x))
+ag_cp("total_degree", f.total_degree())
+ag_cp("eval", f(1, 2, 3))
+ag_cp("derivative_x", f.derivative(x))
+ag_cp("jacobian", jacobian([f, x*y], [x, y, z]))
+ag_cp("resultant_x", (x^2 + y).resultant(x*y - 1, x))
+ag_cp("gcd", gcd(x^2 - y^2, x - y))
+ag_cp("lcm", lcm(x, y))
+ag_cp("factor", x^2*y - y^3, factored=True)
+ag_cp("is_irreducible", len((x^2 + y^2).factor()) == 1 and (x^2 + y^2).factor()[0][1] == 1)
+ag_cp("coeff_gf7", f.change_ring(GF(7)))
+ag_cp("homogenize", f.homogenize('w'))
+ag_cp("map_coeffs_sq", f.map_coefficients(lambda c: c^2))
+
+# ---- ideals and Groebner bases
+ag_cp("ideal_gb_degrevlex", I)
+ag_cp("ideal_gb_lex", I, order="lex")
+# regression: the twisted cubic's lex basis has elements whose lex- and degrevlex-leading
+# coefficients have opposite signs (y*w - z^2), so "monic" must be taken in the SAME order.
+Itc = R.ideal([x*z - y^2, x*y - z, y*z - x^2])
+ag_cp("ideal_gb_lex_signs", Itc, order="lex")
+ag_cp("ideal_dim", I.dimension())
+ag_cp("ideal_is_prime", I.is_prime())
+ag_cp("ideal_is_radical", I.radical() == I)
+ag_cp("ideal_radical", I.radical())
+ag_cp("ideal_member", f in I)
+ag_cp("normal_form", f.reduce(I))
+ag_cp("elim", I.elimination_ideal([x]))
+ag_cp("sat", I.saturation(R.ideal([x]))[0])
+ag_cp("quot", J.quotient(R.ideal([x])))
+ag_cp("intersect", J.intersection(R.ideal([x, y])))
+ag_cp("sum", I + R.ideal([z]))
+ag_cp("product", I * I)
+ag_cp("power2", I^2)
+ag_cp("min_primes", J.minimal_associated_primes(), set=True)
+ag_cp("primary_comps", J.primary_decomposition(), set=True)
+ag_cp("lead_ideal", R.ideal([g.lm() for g in I.groebner_basis()]))
+Q = R.quotient(I)
+ag_cp("quo_elem", Q(x)^2)
+
+# ---- graded data and schemes
+S.<a, b, c> = PolynomialRing(QQ)
+Jh = S.ideal([a^2 - b*c, a*b])
+ag_cp("hilb_poly", Jh.hilbert_polynomial())
+ag_cp("hilb_numerator", Jh.hilbert_numerator())
+ag_cp("proj_degree", Jh.hilbert_polynomial().leading_coefficient() * factorial(Jh.dimension() - 1))
+ag_cp("proj_dim", Jh.dimension() - 1)
+P2 = ProjectiveSpace(QQ, 2, 'u,v,w')
+u, v, w = P2.gens()
+conic = P2.subscheme([u^2 - v*w])
+ag_cp("conic_dim", conic.dimension())
+ag_cp("conic_is_smooth", conic.is_smooth())
+ag_cp("conic_degree", conic.degree())
+A3 = AffineSpace(QQ, 3, 'p,q,r')
+p, q, r = A3.gens()
+cone = A3.subscheme([p^2 + q^2 - r^2])
+ag_cp("cone_dim", cone.dimension())
+ag_cp("cone_is_smooth", cone.is_smooth())

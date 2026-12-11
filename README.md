@@ -1,6 +1,6 @@
 # ag-translate
 
-A Claude Code skill that translates algebraic geometry / commutative algebra code between **Julia's OSCAR package** and **Macaulay2**, in either direction — and actually verifies the translation by running both the original and translated code, rather than trusting a one-shot LLM guess.
+A Claude Code skill that translates algebraic geometry / commutative algebra code between **Julia's OSCAR package**, **Macaulay2** and **SageMath** — OSCAR ↔ Macaulay2 and SageMath ↔ OSCAR, in either direction.
 
 ## How it works
 
@@ -16,19 +16,20 @@ cp -r ag-translate ~/.claude/skills/ag-translate
 
 (Use a project-local `.claude/skills/` instead of `~/.claude/skills/` if you only want it available in one project.) Then just ask Claude Code to translate a file — the skill's description is written to trigger without needing to invoke it by name.
 
-**Requirements:** the skill shells out to your local `julia` (with OSCAR.jl installed) and `M2` executables to run the verification loop — both need to already be on your PATH.
+**Requirements:** the skill shells out to your local executables to run the verification loop — only the systems in the pair you use need to be installed:
+
+- `julia` with OSCAR.jl (`scripts/run_julia.sh`),
+- `M2` (`scripts/run_m2.sh`),
+- SageMath (`scripts/run_sage.sh` finds `sage` on `PATH`, via `$AG_SAGE`, or in a conda env named `sage`). One way to get it: `mamba create -n sage -c conda-forge sage`,
+- `python3` (standard library only) for the manifest, compare and lint scripts.
 
 ## Status
-
-This is an early, solo-built prototype, currently scoped to toric geometry (cones, fans, polytopes, toric varieties, divisors, class/Picard groups) — the area covered by the initial test corpus. The glossary is a living document: every real translation run is a chance to catch and fix a wrong entry, and it's already been corrected once against a real OSCAR v1.5.0 + Macaulay2. Extending it to other areas of commutative algebra/algebraic geometry (Gröbner bases in general, sheaf cohomology, etc.) is a natural next step and contributions are welcome — see below.
-
-## Test corpus
-
-`ag-translate/evals/files/` contains two small OSCAR scripts used to sanity-check the translator. They're short excerpts adapted (and updated to current OSCAR syntax) from Simon Telen's ["Introduction to Toric Geometry"](https://github.com/simontelen/introduction_to_toric_geometry) course notes (MPI Leipzig) — credit to him for the original teaching material. The full notebooks aren't vendored into this repo; if you want a larger test set, clone his repo separately.
+An early, solo-built prototype.
+Contributions are welcome — see below.
 
 ## Contributing
 
-The most valuable contribution right now is glossary entries: if you translate something in a different area of algebraic geometry and find a gap or a wrong entry, add it to `references/toric_glossary.md` (or split off a new reference file for a new area, e.g. `references/groebner_glossary.md`, and point to it from `SKILL.md`) with a PR. Flag whether it's confirmed against a real install or just from documentation — the confidence tags (`MATCH`/`IDIOM`/`GAP`/`VERIFY`/`CONFIRMED`) are there so future users know how much to trust each row.
+The most valuable contribution right now is glossary entries: if you translate something in a different area of algebraic geometry and find a gap or a wrong entry, add it to the matching glossary (or split off a new reference file for a new area, e.g. `references/groebner_glossary.md`, and point to it from `SKILL.md`) with a PR. Flag whether it's confirmed against a real install or just from documentation — the confidence tags (`MATCH`/`IDIOM`/`GAP`/`TRAP`/`VERIFY`/`CONFIRMED`) are there so future users know how much to trust each row. For a Sage↔OSCAR row, add the paired check to `ag-translate/evals/glossary_checks/` and cite its id in the row (`✔ group:id`); a trap goes in `traps.{sage,jl}` and in the `# TRAPS:` header of `traps.sage`.
 
 ## License
 

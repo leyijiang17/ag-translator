@@ -11,7 +11,9 @@ Usage:
     python3 manifest_tools.py hash < block_source.txt
     python3 manifest_tools.py diff <manifest.json> <blocks.json>
     python3 manifest_tools.py init <manifest.json> --source <src> --target <tgt> \
-        --source-lang oscar --target-lang macaulay2
+        --source-lang oscar --target-lang macaulay2 [--versions "oscar=1.5.0,macaulay2=1.26.06"]
+
+Languages: oscar (Julia/Oscar.jl), macaulay2, sagemath.
 
 `blocks.json` for the `diff` command is a JSON array of
 {"id": "...", "text": "..."} objects representing the *current* segmentation
@@ -24,6 +26,8 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+
+LANGS = ["oscar", "macaulay2", "sagemath"]
 
 
 def normalize(text: str) -> str:
@@ -63,6 +67,10 @@ def cmd_init(args):
         "target_language": args.target_lang,
         "blocks": [],
     }
+    if args.versions:
+        # Glossary rows are version-sensitive (OSCAR renames functions often),
+        # so record what the translation was verified against.
+        manifest["tool_versions"] = dict(kv.split("=", 1) for kv in args.versions.split(",") if "=" in kv)
     Path(args.manifest).write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Initialized {args.manifest}")
 
@@ -112,8 +120,9 @@ def main():
     p_init.add_argument("manifest")
     p_init.add_argument("--source", required=True)
     p_init.add_argument("--target", required=True)
-    p_init.add_argument("--source-lang", required=True, choices=["oscar", "macaulay2"])
-    p_init.add_argument("--target-lang", required=True, choices=["oscar", "macaulay2"])
+    p_init.add_argument("--source-lang", required=True, choices=LANGS)
+    p_init.add_argument("--target-lang", required=True, choices=LANGS)
+    p_init.add_argument("--versions", help='e.g. "sagemath=10.10,oscar=1.5.0" (recorded as tool_versions)')
     p_init.set_defaults(func=cmd_init)
 
     p_diff = sub.add_parser("diff", help="Classify current blocks against a manifest")
